@@ -1,36 +1,67 @@
 import requests
-from requests_oauthlib import OAuth2Session
+from requests.auth import HTTPBasicAuth
+import webbrowser
 import datetime
+from datetime import datetime
 
-# Replace with your Meetup API credentials
-CLIENT_ID = 'your_client_id'
-CLIENT_SECRET = 'your_client_secret'
-REDIRECT_URI = 'your_redirect_uri'
-AUTHORIZATION_BASE_URL = 'https://secure.meetup.com/oauth2/authorize'
-TOKEN_URL = 'https://secure.meetup.com/oauth2/access'
 
-# Group URL name
-GROUP_URLNAME = 'myGroupName'
+client_id = 'unfr77ndtpoj3rsbb16uqrmcp7'
+client_secret = 'ejfhit44n20g2pnpk9p3fhme4r'
+redirect_uri = 'https://www.meetup.com/chris'
 
-def get_oauth_token():
-    meetup = OAuth2Session(CLIENT_ID, redirect_uri=REDIRECT_URI)
-    authorization_url, state = meetup.authorization_url(AUTHORIZATION_BASE_URL)
-    print(f'Please go to {authorization_url} and authorize access.')
+# Step 1: Set up your client ID, client secret, and redirect URI
+client_id = 'unfr77ndtpoj3rsbb16uqrmcp7'
+client_secret = 'ejfhit44n20g2pnpk9p3fhme4r'
+redirect_uri = 'https://www.meetup.com/chris'
+authorization_base_url = 'https://secure.meetup.com/oauth2/authorize'
+token_url = 'https://secure.meetup.com/oauth2/access'
+group_urlname = 'volleytriemli'
+event_id = '304012140'
 
-    # Get the authorization verifier code from the callback URL
-    redirect_response = input('Paste the full redirect URL here: ')
-    token = meetup.fetch_token(TOKEN_URL, authorization_response=redirect_response, client_secret=CLIENT_SECRET)
-    return token
 
-def get_events(group_urlname, start_date, end_date, token):
+# Step 2: Redirect the user to the authorization URL
+#authorization_url = f"{authorization_base_url}?response_type=code&client_id={client_id}&redirect_uri={redirect_uri}&scope=YOUR_SCOPES"
+#print(f"Please go to {authorization_url} and authorize access.")
+
+# Step 3: Get the authorization code from the callback URL
+
+#authorization_code = input('Enter the authorization code: ')
+
+# Step 4: Exchange the authorization code for an access token
+#data = {
+#    'grant_type': 'authorization_code',
+#    'code': authorization_code,
+#    'redirect_uri': redirect_uri,
+#    'client_id': client_id,
+#    'client_secret': client_secret
+#}
+
+#response = requests.post(token_url, data=data)
+#token_response = response.json()
+
+# Step 5: Extract the access token
+#access_token = token_response.get('access_token')
+#print(f"Access Token: {access_token}")
+
+def is_date_in_2024(date_str):
+    # Parse the date string into a datetime object with the given format
+    date = datetime.fromisoformat(date_str)
+    
+    # Check if the year is 2024
+    return date.year == 2024
+
+def get_events(group_urlname):
     query = """
-    query($groupUrlname: String!, $startDate: String!, $endDate: String!) {
+        query($groupUrlname: String!) {
         groupByUrlname(urlname: $groupUrlname) {
-            events(first: 100, after: null, input: {time: {start: $startDate, end: $endDate}}) {
+            pastEvents (input: { first: 464, reverse: false }){
+                count
                 edges {
                     node {
                         id
                         title
+                        description
+                        going
                         dateTime
                     }
                 }
@@ -40,14 +71,12 @@ def get_events(group_urlname, start_date, end_date, token):
     """
 
     variables = {
-        "groupUrlname": group_urlname,
-        "startDate": start_date.isoformat(),
-        "endDate": end_date.isoformat()
+        "groupUrlname": group_urlname
     }
 
     headers = {
-        "Authorization": f"Bearer {token['access_token']}",
-        "Content-Type": "application/json"
+        'Connection': 'keep-alive',
+        'Content-Type': 'application/json'
     }
 
     response = requests.post(
@@ -57,38 +86,48 @@ def get_events(group_urlname, start_date, end_date, token):
     )
 
     if response.status_code == 200:
-        events = response.json()['data']['groupByUrlname']['events']['edges']
+        events = response.json()['data']['groupByUrlname']['pastEvents']['edges']
         return [event['node'] for event in events]
     else:
         print(f"Query failed with status code {response.status_code}")
         return []
+    
 
-def get_rsvps(event_id, token):
+
+def get_rsvps(event_id):
     query = """
-    query($eventId: ID!) {
-        event(id: $eventId) {
-            rsvps {
-                edges {
-                    node {
-                        response
-                        member {
+        query GetEventsRSVPs($eventId: ID!){
+            event(id: $eventId){
+                title
+                going
+                tickets {
+                    edges {
+                        node {
                             id
-                            name
+                            user {
+                                id 
+                                name
+                                email
+                            }
+                            createdAt
                         }
                     }
                 }
             }
+
         }
-    }
     """
 
     variables = {
         "eventId": event_id
     }
 
+
     headers = {
-        "Authorization": f"Bearer {token['access_token']}",
-        "Content-Type": "application/json"
+        'Connection': 'keep-alive',
+        'Content-Type': 'application/json'
+
+
     }
 
     response = requests.post(
@@ -98,33 +137,34 @@ def get_rsvps(event_id, token):
     )
 
     if response.status_code == 200:
-        rsvps = response.json()['data']['event']['rsvps']['edges']
-        return [rsvp['node'] for rsvp in rsvps if rsvp['node']['response'] == 'yes']
+        rsvps = response.json()['data']['event']['tickets']['edges']
+        return [rsvp['node'] for rsvp in rsvps]
     else:
         print(f"Query failed with status code {response.status_code}")
         return []
-
-def aggregate_rsvps(events, token):
+    
+def aggregate_rsvps(events):
     rsvp_counts = {}
 
     for event in events:
-        rsvps = get_rsvps(event['id'], token)
-        for rsvp in rsvps:
-            member_id = rsvp['member']['id']
-            member_name = rsvp['member']['name']
-            if member_id not in rsvp_counts:
-                rsvp_counts[member_id] = {'name': member_name, 'count': 0}
-            rsvp_counts[member_id]['count'] += 1
+        if is_date_in_2024(event['dateTime']):
+            rsvps = get_rsvps(event['id'])
+            for rsvp in rsvps:
+                user_id = rsvp['user']['id']
+                user_name = rsvp['user']['name']
+                user_email = rsvp['user']['email'] 
+                if user_id not in rsvp_counts:
+                    rsvp_counts[user_id] = {'name': user_name,'email':user_email, 'count': 0}
+                rsvp_counts[user_id]['count'] += 1
 
     return rsvp_counts
 
-# Example usage
-token = get_oauth_token()
-start_date = datetime.date(2024, 1, 1)
-end_date = datetime.date(2024, 12, 31)
-events = get_events(GROUP_URLNAME, start_date, end_date, token)
-rsvp_counts = aggregate_rsvps(events, token)
 
-print(f"RSVP counts for {GROUP_URLNAME} from {start_date} to {end_date}:")
-for member_id, info in rsvp_counts.items():
-    print(f"{info['name']} (ID: {member_id}): {info['count']} RSVPs")
+events = get_events(group_urlname)
+rsvp_counts = aggregate_rsvps(events)
+
+print(f"RSVP counts for {group_urlname} :")
+rsvp_counts = dict(sorted(rsvp_counts.items(), key=lambda item: item[1]['name'].lower()))
+for user_id, info in rsvp_counts.items():
+    print(f"{info['name']} Email:{info['email']} (ID: {user_id}): {info['count']} RSVPs")
+
