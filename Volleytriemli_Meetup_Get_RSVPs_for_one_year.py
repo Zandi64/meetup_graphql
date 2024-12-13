@@ -50,6 +50,33 @@ def is_date_in_2024(date_str):
     # Check if the year is 2024
     return date.year == 2024
 
+def is_date_between(start_date_str, end_date_str, check_date_str):
+    # Convert strings to datetime objects
+    start_date = datetime.strptime(start_date_str, "%Y-%m-%d")
+    end_date = datetime.strptime(end_date_str, "%Y-%m-%d")
+    check_date = datetime.fromisoformat(check_date_str).replace(tzinfo=None)
+
+    
+    # Check if the check_date is between start_date and end_date
+    return start_date <= check_date <= end_date
+
+
+
+def write_messages_to_file(file_name, message):
+    with open(file_name, 'a', encoding='utf-8') as file:
+            file.write(message + '\n')
+
+def create_text_block(name, count):
+    text_block = f"""
+    Dear {name},
+
+    Outstanding payments CHF {count * 10}
+
+    Thx
+    Chris
+    """
+    return text_block
+
 def get_events(group_urlname):
     query = """
         query($groupUrlname: String!) {
@@ -145,9 +172,11 @@ def get_rsvps(event_id):
     
 def aggregate_rsvps(events):
     rsvp_counts = {}
+    start_date = "2023-09-01"
+    end_date = "2023-12-31"
 
     for event in events:
-        if is_date_in_2024(event['dateTime']):
+        if is_date_between(start_date, end_date, event['dateTime']): 
             rsvps = get_rsvps(event['id'])
             for rsvp in rsvps:
                 user_id = rsvp['user']['id']
@@ -167,4 +196,7 @@ print(f"RSVP counts for {group_urlname} :")
 rsvp_counts = dict(sorted(rsvp_counts.items(), key=lambda item: item[1]['name'].lower()))
 for user_id, info in rsvp_counts.items():
     print(f"{info['name']} Email:{info['email']} (ID: {user_id}): {info['count']} RSVPs")
+    #    membership_info = create_text_block(info['name'], info['count'])
+    write_messages_to_file('message_file.txt', create_text_block(info['name'], info['count']))
+    print(f"Message {create_text_block(info['name'], info['count'])}")
 
