@@ -4,19 +4,20 @@ import webbrowser
 import datetime
 from datetime import datetime
 
-
-client_id = 'unfr77ndtpoj3rsbb16uqrmcp7'
-client_secret = 'ejfhit44n20g2pnpk9p3fhme4r'
-redirect_uri = 'https://www.meetup.com/chris'
-
 # Step 1: Set up your client ID, client secret, and redirect URI
+#autorization data
 client_id = 'unfr77ndtpoj3rsbb16uqrmcp7'
 client_secret = 'ejfhit44n20g2pnpk9p3fhme4r'
 redirect_uri = 'https://www.meetup.com/chris'
 authorization_base_url = 'https://secure.meetup.com/oauth2/authorize'
 token_url = 'https://secure.meetup.com/oauth2/access'
 group_urlname = 'volleytriemli'
-event_id = '304012140'
+
+#Event data
+group_urlname = 'volleytriemli'
+event_price = 10
+start_date = "2023-09-01"
+end_date = "2024-08-31"
 
 
 # Step 2: Redirect the user to the authorization URL
@@ -43,13 +44,6 @@ event_id = '304012140'
 #access_token = token_response.get('access_token')
 #print(f"Access Token: {access_token}")
 
-def is_date_in_2024(date_str):
-    # Parse the date string into a datetime object with the given format
-    date = datetime.fromisoformat(date_str)
-    
-    # Check if the year is 2024
-    return date.year == 2024
-
 def is_date_between(start_date_str, end_date_str, check_date_str):
     # Convert strings to datetime objects
     start_date = datetime.strptime(start_date_str, "%Y-%m-%d")
@@ -60,20 +54,56 @@ def is_date_between(start_date_str, end_date_str, check_date_str):
     # Check if the check_date is between start_date and end_date
     return start_date <= check_date <= end_date
 
-
-
 def write_messages_to_file(file_name, message):
     with open(file_name, 'a', encoding='utf-8') as file:
             file.write(message + '\n')
 
 def create_text_block(name, count):
+    invoice = count * event_price
+    if invoice > 200:
+        invoice = 200
+
     text_block = f"""
-    Dear {name},
+    Hi {name}
 
-    Outstanding payments CHF {count * 10}
+    Some time has passed since a last invoice has been sent.
 
-    Thx
+    This invoice covers 01.09.2023 until 31.08.2024.
+
+    Payment terms:
+    - CHF 10.- per event
+    - If you exceed more than 20 RSVPs per year you pay no more than CHF 200.
+
+    You visited {count} events
+
+    Your invoice:
+    -------------
+    CHF {invoice}
+    -------------
+
+
+    Payment options
+    ===============
+    Twint 079 174 25 23
+    or
+    Bank transfer
+    IBAN CH 1000 2232 2312 6650 M2U
+    Bank UBS, ZUERICH
+    BIC UBSWCHZH80A
+    or
+    Paypal
+    christian@zandbergen.ch
+    or
+    Wise
+    079 174 25 23
+    christian@zandbergen.ch
+
+    Merry XMas and a good start in 2025!
     Chris
+
+    Note: 
+    This text was automatically generated. If you have any remarks about the invoice please contact me.
+
     """
     return text_block
 
@@ -134,7 +164,6 @@ def get_rsvps(event_id):
                             user {
                                 id 
                                 name
-                                email
                             }
                             createdAt
                         }
@@ -172,18 +201,16 @@ def get_rsvps(event_id):
     
 def aggregate_rsvps(events):
     rsvp_counts = {}
-    start_date = "2023-09-01"
-    end_date = "2023-12-31"
 
     for event in events:
         if is_date_between(start_date, end_date, event['dateTime']): 
+            print(f"Event on {event['dateTime']} with {event['going']} rsvps")
             rsvps = get_rsvps(event['id'])
             for rsvp in rsvps:
                 user_id = rsvp['user']['id']
                 user_name = rsvp['user']['name']
-                user_email = rsvp['user']['email'] 
                 if user_id not in rsvp_counts:
-                    rsvp_counts[user_id] = {'name': user_name,'email':user_email, 'count': 0}
+                    rsvp_counts[user_id] = {'name': user_name, 'count': 0}
                 rsvp_counts[user_id]['count'] += 1
 
     return rsvp_counts
@@ -195,8 +222,8 @@ rsvp_counts = aggregate_rsvps(events)
 print(f"RSVP counts for {group_urlname} :")
 rsvp_counts = dict(sorted(rsvp_counts.items(), key=lambda item: item[1]['name'].lower()))
 for user_id, info in rsvp_counts.items():
-    print(f"{info['name']} Email:{info['email']} (ID: {user_id}): {info['count']} RSVPs")
+    print(f"(ID: {user_id}): Name: {info['name']} Number of event visited {info['count']} RSVPs")
     #    membership_info = create_text_block(info['name'], info['count'])
     write_messages_to_file('message_file.txt', create_text_block(info['name'], info['count']))
-    print(f"Message {create_text_block(info['name'], info['count'])}")
+#    print(f"Message {create_text_block(info['name'], info['count'])}")
 
