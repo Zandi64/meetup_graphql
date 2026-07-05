@@ -15,9 +15,10 @@ group_urlname = 'volleytriemli'
 
 #Event data
 group_urlname = 'volleytriemli'
-event_price = 10
-start_date = "2023-09-01"
-end_date = "2024-08-31"
+event_price = 9
+max_invoice = 180
+afterDateTime = "2026-01-01T15:00:00Z"
+beforeDateTime = "2026-02-01T15:00:00Z"
 
 
 # Step 2: Redirect the user to the authorization URL
@@ -58,21 +59,21 @@ def write_messages_to_file(file_name, message):
     with open(file_name, 'a', encoding='utf-8') as file:
             file.write(message + '\n')
 
-def create_text_block(name, count):
+def create_text_block(name, count, beforeDateTime, afterDateTime):
     invoice = count * event_price
-    if invoice > 200:
-        invoice = 200
+    if invoice > max_invoice:
+        invoice = max_invoice
 
     text_block = f"""
     Hi {name}
 
     Some time has passed since a last invoice has been sent.
 
-    This invoice covers 01.09.2023 until 31.08.2024.
+    This invoice covers {beforeDateTime} until {afterDateTime}
 
     Payment terms:
-    - CHF 10.- per event
-    - If you exceed more than 20 RSVPs per year you pay no more than CHF 200.
+    - CHF {event_price}.- per event
+    - If you exceed more than 20 RSVPs per year you pay no more than CHF 180.
 
     You visited {count} events
 
@@ -84,21 +85,21 @@ def create_text_block(name, count):
 
     Payment options
     ===============
-    Twint 079 174 25 23
+        Twint 079 174 25 23
     or
-    Bank transfer
-    IBAN CH 1000 2232 2312 6650 M2U
-    Bank UBS, ZUERICH
-    BIC UBSWCHZH80A
+        Bank transfer
+        IBAN CH 1000 2232 2312 6650 M2U
+        Bank UBS, ZUERICH
+        BIC UBSWCHZH80A
     or
-    Paypal
-    christian@zandbergen.ch
+        Paypal
+        christian@zandbergen.ch
     or
-    Wise
-    079 174 25 23
-    christian@zandbergen.ch
+        Wise
+        079 174 25 23
+        christian@zandbergen.ch
 
-    Merry XMas and a good start in 2025!
+    Cheers
     Chris
 
     Note: 
@@ -107,28 +108,34 @@ def create_text_block(name, count):
     """
     return text_block
 
-def get_events(group_urlname):
+def get_events(group_urlname, afterDateTime, beforeDateTime):
     query = """
-        query($groupUrlname: String!) {
-        groupByUrlname(urlname: $groupUrlname) {
-            pastEvents (input: { first: 464, reverse: false }){
-                count
-                edges {
-                    node {
-                        id
-                        title
-                        description
-                        going
-                        dateTime
+        query($groupUrlname: String!,$afterDateTime: DateTime!, $beforeDateTime: DateTime!) {
+                groupByUrlname(urlname: $groupUrlname) {
+                    id
+                    name
+                    events (filter: {status: PAST, afterDateTime: $afterDateTime, beforeDateTime: $beforeDateTime } ){
+                        totalCount
+                        pageInfo {
+                                    endCursor
+                                }
+                        edges {
+                            node {
+                                id
+                                title
+                                description
+                                dateTime
+                            }
+                        }
                     }
                 }
             }
-        }
-    }
-    """
+            """
 
     variables = {
-        "groupUrlname": group_urlname
+        "groupUrlname": group_urlname,
+        "afterDateTime": afterDateTime,
+        "beforeDateTime": beforeDateTime
     }
 
     headers = {
@@ -137,13 +144,13 @@ def get_events(group_urlname):
     }
 
     response = requests.post(
-        'https://api.meetup.com/gql',
+        'https://api.meetup.com/gql-ext',
         json={'query': query, 'variables': variables},
         headers=headers
     )
 
     if response.status_code == 200:
-        events = response.json()['data']['groupByUrlname']['pastEvents']['edges']
+        events = response.json()['data']['groupByUrlname']['events']['edges']
         return [event['node'] for event in events]
     else:
         print(f"Query failed with status code {response.status_code}")
@@ -153,25 +160,27 @@ def get_events(group_urlname):
 
 def get_rsvps(event_id):
     query = """
-        query GetEventsRSVPs($eventId: ID!){
-            event(id: $eventId){
+            query GetEventsRSVPs($eventId: ID!) {
+            event(id: $eventId) {
                 title
-                going
-                tickets {
-                    edges {
-                        node {
-                            id
-                            user {
-                                id 
-                                name
-                            }
-                            createdAt
-                        }
+                rsvps(filter: {rsvpStatus: YES}) {
+                totalCount
+                attendedCount
+                pageInfo {
+                    endCursor
+                }
+                edges {
+                    node {
+                    id
+                    member {
+                        id
+                        name
+                    }
                     }
                 }
+                }
             }
-
-        }
+            }
     """
 
     variables = {
@@ -187,13 +196,13 @@ def get_rsvps(event_id):
     }
 
     response = requests.post(
-        'https://api.meetup.com/gql',
+        'https://api.meetup.com/gql-ext',
         json={'query': query, 'variables': variables},
         headers=headers
     )
 
     if response.status_code == 200:
-        rsvps = response.json()['data']['event']['tickets']['edges']
+        rsvps = response.json()['data']['event']['rsvps']['edges']
         return [rsvp['node'] for rsvp in rsvps]
     else:
         print(f"Query failed with status code {response.status_code}")
@@ -203,27 +212,37 @@ def aggregate_rsvps(events):
     rsvp_counts = {}
 
     for event in events:
-        if is_date_between(start_date, end_date, event['dateTime']): 
-            print(f"Event on {event['dateTime']} with {event['going']} rsvps")
-            rsvps = get_rsvps(event['id'])
-            for rsvp in rsvps:
-                user_id = rsvp['user']['id']
-                user_name = rsvp['user']['name']
-                if user_id not in rsvp_counts:
-                    rsvp_counts[user_id] = {'name': user_name, 'count': 0}
-                rsvp_counts[user_id]['count'] += 1
+        
+        print(f"Event on {event['dateTime']} ")
+        rsvps = get_rsvps(event['id'])
+        for rsvp in rsvps:
+            user_id = rsvp['member']['id']
+            user_name = rsvp['member']['name']
+            if user_id not in rsvp_counts:
+                rsvp_counts[user_id] = {'name': user_name, 'count': 0}
+            rsvp_counts[user_id]['count'] += 1
 
     return rsvp_counts
 
 
-events = get_events(group_urlname)
+
+events = get_events(group_urlname, afterDateTime, beforeDateTime)
 rsvp_counts = aggregate_rsvps(events)
 
 print(f"RSVP counts for {group_urlname} :")
 rsvp_counts = dict(sorted(rsvp_counts.items(), key=lambda item: item[1]['name'].lower()))
+total_invoice = 0
 for user_id, info in rsvp_counts.items():
     print(f"(ID: {user_id}): Name: {info['name']} Number of event visited {info['count']} RSVPs")
+
+    invoice = info['count'] * event_price;
+    if (invoice)> max_invoice:
+        invoice = max_invoice;
+    total_invoice = total_invoice + invoice
+    
     #    membership_info = create_text_block(info['name'], info['count'])
-    write_messages_to_file('message_file.txt', create_text_block(info['name'], info['count']))
+    write_messages_to_file('message_file.txt', create_text_block(info['name'], info['count'], beforeDateTime, afterDateTime))
+
+print (f"total invoice {total_invoice}")
 #    print(f"Message {create_text_block(info['name'], info['count'])}")
 
