@@ -6,12 +6,7 @@ from datetime import datetime
 
 # Step 1: Set up your client ID, client secret, and redirect URI
 #autorization data
-client_id = 'unfr77ndtpoj3rsbb16uqrmcp7'
-client_secret = 'ejfhit44n20g2pnpk9p3fhme4r'
-redirect_uri = 'https://www.meetup.com/chris'
-authorization_base_url = 'https://secure.meetup.com/oauth2/authorize'
-token_url = 'https://secure.meetup.com/oauth2/access'
-group_urlname = 'volleytriemli'
+#See Password Vault
 
 #Event data
 group_urlname = 'volleytriemli'
