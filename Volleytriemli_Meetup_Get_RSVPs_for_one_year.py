@@ -236,6 +236,10 @@ def main():
         print(
             f"(ID: {user_id}): Name: {info['name']} Number of event visited {info['count']} RSVPs"
         )
+        if info["late_cancels"] > 0:
+            print(
+                f"  Cancelled within {cancelDeadline} hours {info["late_cancels"]} times."
+            )
 
         invoice = info["count"] * event_price
         if (invoice) > max_invoice:
