@@ -10,7 +10,7 @@ group_urlname = "volleytriemli"
 event_price = 9
 max_invoice = 180
 afterDateTime = "2026-01-01T15:00:00Z"
-beforeDateTime = "2026-02-01T15:00:00Z"
+beforeDateTime = "2026-08-01T15:00:00Z"
 cancelDeadline = 12  # hours
 
 
@@ -217,7 +217,7 @@ def aggregate_rsvps(events):
             if rsvp["status"] == "YES":
                 rsvp_counts[user_id]["count"] += 1
             updated = dt.datetime.fromisoformat(rsvp["updated"])
-            if rsvps["status"] == "NO" and updated >= deadline:
+            if rsvp["status"] == "NO" and updated >= deadline:
                 rsvp_counts[user_id]["late_cancels"] += 1
 
     return rsvp_counts
