@@ -14,6 +14,7 @@ event_price = 9
 max_invoice = 180
 afterDateTime = "2026-01-01T15:00:00Z"
 beforeDateTime = "2026-02-01T15:00:00Z"
+cancelDeadline = 12  # hours
 
 
 # Step 2: Redirect the user to the authorization URL
@@ -158,7 +159,7 @@ def get_rsvps(event_id):
             query GetEventsRSVPs($eventId: ID!) {
             event(id: $eventId) {
                 title
-                rsvps(filter: {rsvpStatus: YES}) {
+                rsvps(filter: {rsvpStatus: [YES, NO]}) {
                 totalCount
                 attendedCount
                 pageInfo {
@@ -167,6 +168,8 @@ def get_rsvps(event_id):
                 edges {
                     node {
                     id
+                    status
+                    updated
                     member {
                         id
                         name
@@ -207,15 +210,26 @@ def aggregate_rsvps(events):
     rsvp_counts = {}
 
     for event in events:
-        
+        deadline = dt.datetime.fromisoformat(event["dateTime"]) - dt.timedelta(
+            hours=cancelDeadline
+        )
+
         print(f"Event on {event['dateTime']} ")
         rsvps = get_rsvps(event['id'])
         for rsvp in rsvps:
             user_id = rsvp['member']['id']
             user_name = rsvp['member']['name']
             if user_id not in rsvp_counts:
-                rsvp_counts[user_id] = {'name': user_name, 'count': 0}
-            rsvp_counts[user_id]['count'] += 1
+                rsvp_counts[user_id] = {
+                    "name": user_name,
+                    "count": 0,
+                    "late_cancels": 0,
+                }
+            if rsvp["status"] == "YES":
+                rsvp_counts[user_id]["count"] += 1
+            updated = dt.datetime.fromisoformat(rsvp["updated"])
+            if rsvps["status"] == "NO" and updated >= deadline:
+                rsvp_counts[user_id]["late_cancels"] += 1
 
     return rsvp_counts
 
